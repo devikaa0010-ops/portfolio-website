@@ -12,7 +12,7 @@ function loop() {
     typingText.innerHTML = currentPhrase.join('');
 
     if (phraseIndex < phrases.length) {
-        if (!isDeleting && letterIndex <= phrases[phraseIndex].length) {
+        if (!isDeleting && letterIndex < phrases[phraseIndex].length) {
             currentPhrase.push(phrases[phraseIndex][letterIndex]);
             letterIndex++;
             typingText.innerHTML = currentPhrase.join('');
@@ -24,7 +24,7 @@ function loop() {
             typingText.innerHTML = currentPhrase.join('');
         }
 
-        if (letterIndex == phrases[phraseIndex].length) {
+        if (!isDeleting && letterIndex === phrases[phraseIndex].length) {
             isEnd = true;
             isDeleting = true;
         }
