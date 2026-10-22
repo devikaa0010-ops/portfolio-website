@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SDG Round Robin CPU Scheduling Visualizer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #090d16;
+      --card: #111827;
+      --border: #1f2937;
+      --foreground: #f3f4f6;
+      --muted-foreground: #9ca3af;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #1f2937;
+      --secondary-foreground: #e5e7eb;
+      --accent: #10b981;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.85; transform: scale(1.03); }
+    }
+    .pulse-active { animation: pulseGlow 1.8s infinite ease-in-out; }
+    .stripe-cs {
+      background: repeating-linear-gradient(
+        45deg,
+        #ef4444,
+        #ef4444 8px,
+        #dc2626 8px,
+        #dc2626 16px
+      );
+    }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { height: 6px; width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+    ::-webkit-scrollbar-thumb { background: rgba(150,150,150,0.3); border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-3 sm:p-5 font-sans select-none">
+
+  <!-- Main Card Container -->
+  <div class="max-w-6xl mx-auto bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-xl overflow-hidden transition-all">
+
+    <!-- Header Section -->
+    <div class="p-4 sm:p-6 border-b border-[var(--border)] bg-gradient-to-r from-blue-900/20 via-emerald-900/10 to-transparent">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">OS Lab Simulation</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">SDG 6 &bull; 11 &bull; 12 &bull; 13</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/30">Interactive Simulator</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">
+            Round Robin CPU Scheduling Visualizer
+          </h1>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-0.5">
+            Real-time step simulator with Context Switching Overhead and Performance Analysis.
+          </p>
+        </div>
+
+        <!-- Mode Presets -->
+        <div class="flex items-center gap-1.5 p-1 bg-[var(--background)] border border-[var(--border)] rounded-xl self-start md:self-auto">
+          <button id="btnPresetAct1" onclick="switchPreset('act1')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm">
+            Activity 1 (Municipal)
+          </button>
+          <button id="btnPresetAct2" onclick="switchPreset('act2')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            Activity 2 (Emergency)
+          </button>
+          <button id="btnPresetComp" onclick="switchPreset('comp')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            Comparison Mode
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Configuration Bar -->
+    <div id="configPanel" class="p-4 bg-[var(--background)]/60 border-b border-[var(--border)] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div>
+        <label class="block text-[var(--muted-foreground)] font-medium mb-1">Time Quantum (TQ):</label>
+        <div class="flex items-center gap-2">
+          <select id="selTimeQuantum" onchange="onConfigChange()" class="w-full bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <option value="2">2 ms (Default)</option>
+            <option value="3">3 ms</option>
+            <option value="4">4 ms</option>
+            <option value="5">5 ms</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[var(--muted-foreground)] font-medium mb-1">Context Switch Overhead:</label>
+        <select id="selCsOverhead" onchange="onConfigChange()" class="w-full bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <option value="0">0 ms (Ignored)</option>
+          <option value="1">1 ms (Overhead)</option>
+          <option value="2">2 ms (Heavy Overhead)</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-[var(--muted-foreground)] font-medium mb-1">Playback Speed:</label>
+        <select id="selSpeed" class="w-full bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <option value="1000">0.5&times; (Slow)</option>
+          <option value="500" selected>1.0&times; (Normal)</option>
+          <option value="250">2.0&times; (Fast)</option>
+          <option value="100">5.0&times; (Turbo)</option>
+        </select>
+      </div>
+
+      <div class="flex flex-col justify-end">
+        <div class="flex items-center gap-1.5">
+          <button id="btnPlay" onclick="togglePlay()" class="flex-1 flex items-center justify-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold text-xs transition-all shadow-sm">
+            <span id="playIcon">&#9658;</span> <span id="playText">Play</span>
+          </button>
+          <button onclick="stepForward()" class="px-2.5 py-1.5 bg-[var(--secondary)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] rounded-lg font-semibold text-xs transition-all" title="Step Forward 1ms">
+            &#9197;
+          </button>
+          <button onclick="resetSimulation()" class="px-2.5 py-1.5 bg-[var(--secondary)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] rounded-lg font-semibold text-xs transition-all" title="Reset">
+            &#8634;
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulation Workspace View -->
+    <div id="simWorkspace" class="p-4 sm:p-6 space-y-6">
+
+      <!-- Live Processor Status Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <!-- Running Process Card -->
+        <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center gap-3">
+          <div id="runningProcBadge" class="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white bg-slate-700 transition-all shadow-sm">
+            --
+          </div>
+          <div class="overflow-hidden">
+            <span class="text-[11px] text-[var(--muted-foreground)] uppercase font-bold tracking-wider block">Current CPU State</span>
+            <div id="runningProcName" class="font-semibold text-sm truncate text-[var(--foreground)]">Idle</div>
+            <div id="runningTimeInfo" class="text-xs text-[var(--muted-foreground)]">Time: 0 ms</div>
+          </div>
+        </div>
+
+        <!-- Ready Queue Live Display -->
+        <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col justify-center">
+          <span class="text-[11px] text-[var(--muted-foreground)] uppercase font-bold tracking-wider mb-1.5 block">Ready Queue (FIFO)</span>
+          <div id="queueContainer" class="flex items-center gap-1.5 min-h-[32px] overflow-x-auto py-0.5">
+            <span class="text-xs text-[var(--muted-foreground)] italic">Queue empty</span>
+          </div>
+        </div>
+
+        <!-- Progress & Time Indicator -->
+        <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col justify-between">
+          <div class="flex justify-between items-center text-xs">
+            <span class="text-[var(--muted-foreground)] font-semibold">Simulation Clock</span>
+            <span id="clockDisplay" class="font-mono text-emerald-400 font-bold text-sm">0 / 0 ms</span>
+          </div>
+          <div class="w-full bg-[var(--card)] rounded-full h-2 mt-2 border border-[var(--border)] overflow-hidden">
+            <div id="clockProgressBar" class="bg-gradient-to-r from-blue-500 to-emerald-400 h-full transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <input id="timeScrubber" type="range" min="0" max="21" value="0" oninput="scrubToTime(this.value)" class="w-full mt-2 accent-blue-500 cursor-pointer">
+        </div>
+      </div>
+
+      <!-- Gantt Chart Section -->
+      <div class="bg-[var(--background)] p-4 rounded-xl border border-[var(--border)] space-y-2">
+        <div class="flex justify-between items-center text-xs">
+          <h2 class="font-bold text-sm text-[var(--foreground)] flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+            Interactive Execution Gantt Chart
+          </h2>
+          <span class="text-[var(--muted-foreground)] text-[11px]">Hover over segments for details</span>
+        </div>
+
+        <!-- Visual Gantt Bar -->
+        <div class="overflow-x-auto pb-2">
+          <div id="ganttTimelineBar" class="min-w-[650px] flex h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden relative shadow-inner">
+            <!-- Dynamic Gantt blocks injected here -->
+          </div>
+          <!-- Time Tick Marks -->
+          <div id="ganttTicksRow" class="min-w-[650px] flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] px-0.5 pt-1">
+            <!-- Time labels injected here -->
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex items-center gap-3 pt-2 text-xs flex-wrap border-t border-[var(--border)]/60">
+          <span class="text-[var(--muted-foreground)] font-semibold text-[11px]">Legend:</span>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-500"></span><span class="text-[11px]">P1 (Flood / Water)</span></div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span><span class="text-[11px]">P2 (Alert / Waste)</span></div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500"></span><span class="text-[11px]">P3 (Evacuation / Traffic)</span></div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-purple-500"></span><span class="text-[11px]">P4 (Grid / Energy)</span></div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded stripe-cs"></span><span class="text-[11px] font-medium text-red-400">Context Switch (CS)</span></div>
+        </div>
+      </div>
+
+      <!-- Performance Metrics Table -->
+      <div class="bg-[var(--background)] rounded-xl border border-[var(--border)] overflow-hidden">
+        <div class="p-3 border-b border-[var(--border)] flex justify-between items-center text-xs">
+          <span class="font-bold text-sm text-[var(--foreground)]">Process Performance & Scheduling Results</span>
+          <span class="text-xs text-emerald-400 font-semibold" id="tableStatusTag">Simulation Complete</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-[var(--card)] text-[var(--muted-foreground)] border-b border-[var(--border)] font-semibold">
+                <th class="p-2.5 pl-4">Process</th>
+                <th class="p-2.5">Task Description</th>
+                <th class="p-2.5">Arrival (AT)</th>
+                <th class="p-2.5">Burst (BT)</th>
+                <th class="p-2.5">Completion (CT)</th>
+                <th class="p-2.5">Turnaround (TAT)</th>
+                <th class="p-2.5">Waiting (WT)</th>
+                <th class="p-2.5">Response (RT)</th>
+                <th class="p-2.5 pr-4">Status</th>
+              </tr>
+            </thead>
+            <tbody id="metricsTableBody" class="divide-y divide-[var(--border)] text-[var(--foreground)]">
+              <!-- Dynamically populated rows -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Summary KPI Metric Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[11px] text-[var(--muted-foreground)] block">Avg Turnaround Time</span>
+          <span id="kpiAvgTat" class="text-lg font-bold text-blue-400 font-mono mt-0.5 block">--</span>
+          <span class="text-[10px] text-[var(--muted-foreground)]">TAT = CT &minus; AT</span>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[11px] text-[var(--muted-foreground)] block">Avg Waiting Time</span>
+          <span id="kpiAvgWt" class="text-lg font-bold text-emerald-400 font-mono mt-0.5 block">--</span>
+          <span class="text-[10px] text-[var(--muted-foreground)]">WT = TAT &minus; BT</span>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[11px] text-[var(--muted-foreground)] block">Avg Response Time</span>
+          <span id="kpiAvgRt" class="text-lg font-bold text-purple-400 font-mono mt-0.5 block">--</span>
+          <span class="text-[10px] text-[var(--muted-foreground)]">First Start &minus; AT</span>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[11px] text-[var(--muted-foreground)] block">Context Switches</span>
+          <span id="kpiTotalCs" class="text-lg font-bold text-amber-400 font-mono mt-0.5 block">--</span>
+          <span id="kpiCsTime" class="text-[10px] text-red-400 font-medium">Overhead: 0 ms</span>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] col-span-2 sm:col-span-1">
+          <span class="text-[11px] text-[var(--muted-foreground)] block">CPU Efficiency</span>
+          <span id="kpiEfficiency" class="text-lg font-bold text-cyan-400 font-mono mt-0.5 block">--%</span>
+          <span class="text-[10px] text-[var(--muted-foreground)]">Burst / Total Time</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Comparison Mode View (Hidden by default) -->
+    <div id="compWorkspace" class="p-4 sm:p-6 space-y-6 hidden">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-[var(--foreground)]">Direct Side-by-Side Simulation Comparison</h2>
+        <div class="flex gap-2 text-xs">
+          <button onclick="setCompCategory('act1')" id="btnCompTabAct1" class="px-3 py-1 bg-blue-600 text-white rounded-lg font-medium">Activity 1 (TQ 2 vs 3)</button>
+          <button onclick="setCompCategory('act2')" id="btnCompTabAct2" class="px-3 py-1 bg-[var(--secondary)] text-[var(--muted-foreground)] rounded-lg font-medium">Activity 2 (TQ 2 vs 4 with CS)</button>
+        </div>
+      </div>
+
+      <div id="compCardsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Comparison panels injected by JS -->
+      </div>
+
+      <!-- Comparison Table -->
+      <div class="bg-[var(--background)] rounded-xl border border-[var(--border)] overflow-hidden">
+        <div class="p-3 border-b border-[var(--border)] font-semibold text-xs text-[var(--foreground)]">
+          Comprehensive Evaluation Matrix
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-[var(--card)] text-[var(--muted-foreground)] border-b border-[var(--border)]">
+                <th class="p-3">Evaluation Metric</th>
+                <th id="compColHeader1" class="p-3 font-bold text-blue-400">Configuration A</th>
+                <th id="compColHeader2" class="p-3 font-bold text-emerald-400">Configuration B</th>
+                <th class="p-3">Winner & Impact</th>
+              </tr>
+            </thead>
+            <tbody id="compTableBody" class="divide-y divide-[var(--border)] text-[var(--foreground)]">
+              <!-- Comparison rows injected here -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Analytical Conclusion Banner -->
+      <div id="compAnalysisBanner" class="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-xs space-y-1">
+        <!-- Dynamic conclusion text -->
+      </div>
+    </div>
+
+    <!-- Footer Information -->
+    <div class="p-3.5 px-6 border-t border-[var(--border)] bg-[var(--background)]/80 flex flex-wrap items-center justify-between text-xs text-[var(--muted-foreground)] gap-2">
+      <div>
+        <span>Created for <strong>MCA Operating Systems Lab</strong> &bull; Assignment 1</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="https://github.com/devikaa0010-ops/portfolio-website/blob/main/os-round-robin-sdg-simulation/SDG_Round_Robin_Scheduling_Practical_Activities.ipynb" target="_blank" class="hover:text-blue-400 transition-colors flex items-center gap-1">
+          <span>Open Colab Notebook</span> &nearr;
+        </a>
+        <a href="https://github.com/devikaa0010-ops/portfolio-website/tree/main/os-round-robin-sdg-simulation" target="_blank" class="hover:text-blue-400 transition-colors flex items-center gap-1">
+          <span>GitHub Repository</span> &nearr;
+        </a>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- JavaScript Engine -->
+  <script>
+    // Process Datasets
+    const DATASETS = {
+      act1: [
+        { pid: 'P1', task: 'Water-quality monitoring (SDG 6)', at: 0, bt: 5, color: '#3b82f6' },
+        { pid: 'P2', task: 'Waste-collection scheduling (SDG 12)', at: 1, bt: 3, color: '#10b981' },
+        { pid: 'P3', task: 'Traffic-pollution analysis (SDG 11)', at: 2, bt: 4, color: '#f59e0b' },
+        { pid: 'P4', task: 'Public energy-use monitoring (SDG 11)', at: 3, bt: 2, color: '#a855f7' }
+      ],
+      act2: [
+        { pid: 'P1', task: 'Flood-warning analysis (SDG 13)', at: 0, bt: 5, color: '#3b82f6' },
+        { pid: 'P2', task: 'Air-quality alert generation (SDG 11)', at: 1, bt: 4, color: '#10b981' },
+        { pid: 'P3', task: 'Emergency evacuation-route update (SDG 11)', at: 2, bt: 3, color: '#f59e0b' },
+        { pid: 'P4', task: 'Renewable-grid status monitoring (SDG 13)', at: 3, bt: 2, color: '#a855f7' }
+      ]
+    };
+
+    let currentPreset = 'act1';
+    let simResult = null;
+    let currentSimTime = 0;
+    let timerId = null;
+    let isPlaying = false;
+    let currentCompCategory = 'act1';
+
+    // Simulation Core Engine
+    function runSimulation(processes, tq, csOverhead) {
+      const procs = processes.map(p => ({
+        ...p,
+        remBt: p.bt,
+        firstStart: -1,
+        finishTime: -1,
+        tat: 0,
+        wt: 0,
+        rt: 0
+      }));
+
+      let currentTime = 0;
+      let readyQueue = [];
+      let arrivedIds = new Set();
+      let timeline = []; // { type: 'P'|'CS', label, start, end, pid }
+      let completed = 0;
+      let n = procs.length;
+      let lastPid = null;
+      let totalCs = 0;
+
+      function checkArrivals() {
+        procs.forEach(p => {
+          if (p.at <= currentTime && !arrivedIds.has(p.pid)) {
+            readyQueue.push(p);
+            arrivedIds.add(p.pid);
+          }
+        });
+      }
+
+      checkArrivals();
+
+      // Millisecond-by-millisecond state history for smooth timeline scrubbing
+      let history = [];
+
+      while (completed < n) {
+        if (readyQueue.length === 0) {
+          const unarrived = procs.filter(p => !arrivedIds.has(p.pid));
+          if (unarrived.length > 0) {
+            const nextAt = Math.min(...unarrived.map(p => p.at));
+            currentTime = nextAt;
+            checkArrivals();
+          }
+          continue;
+        }
+
+        const curr = readyQueue.shift();
+
+        // Check if context switch needed
+        if (lastPid !== null && lastPid !== curr.pid) {
+          totalCs++;
+          if (csOverhead > 0) {
+            const csStart = currentTime;
+            for (let t = 0; t < csOverhead; t++) {
+              history.push({
+                time: currentTime,
+                running: 'CS',
+                label: 'Context Switch',
+                color: '#ef4444',
+                queue: readyQueue.map(p => p.pid),
+                procsState: JSON.parse(JSON.stringify(procs))
+              });
+              currentTime++;
+              checkArrivals();
+            }
+            timeline.push({ type: 'CS', label: 'CS', start: csStart, end: currentTime, color: '#ef4444' });
+          }
+        }
+
+        if (curr.firstStart === -1) {
+          curr.firstStart = currentTime;
+        }
+
+        lastPid = curr.pid;
+        const execDuration = Math.min(curr.remBt, tq);
+        const runStart = currentTime;
+
+        for (let t = 0; t < execDuration; t++) {
+          history.push({
+            time: currentTime,
+            running: curr.pid,
+            label: curr.task,
+            color: curr.color,
+            queue: readyQueue.map(p => p.pid),
+            procsState: JSON.parse(JSON.stringify(procs))
+          });
+          curr.remBt--;
+          currentTime++;
+          checkArrivals();
+        }
+
+        timeline.push({
+          type: 'P',
+          label: curr.pid,
+          pid: curr.pid,
+          start: runStart,
+          end: currentTime,
+          color: curr.color,
+          task: curr.task
+        });
+
+        if (curr.remBt > 0) {
+          readyQueue.push(curr);
+        } else {
+          curr.finishTime = currentTime;
+          completed++;
+        }
+      }
+
+      // Add final boundary state
+      history.push({
+        time: currentTime,
+        running: 'DONE',
+        label: 'Workload Finished',
+        color: '#10b981',
+        queue: [],
+        procsState: JSON.parse(JSON.stringify(procs))
+      });
+
+      // Calculate Metrics
+      let totalBurst = procs.reduce((acc, p) => acc + p.bt, 0);
+      let totalTat = 0, totalWt = 0, totalRt = 0;
+
+      procs.forEach(p => {
+        p.tat = p.finishTime - p.at;
+        p.wt = p.tat - p.bt;
+        p.rt = p.firstStart - p.at;
+        totalTat += p.tat;
+        totalWt += p.wt;
+        totalRt += p.rt;
+      });
+
+      return {
+        tq,
+        csOverhead,
+        totalTime: currentTime,
+        totalCs,
+        totalCsTime: totalCs * csOverhead,
+        efficiency: (totalBurst / currentTime) * 100,
+        avgTat: totalTat / n,
+        avgWt: totalWt / n,
+        avgRt: totalRt / n,
+        processes: procs,
+        timeline,
+        history
+      };
+    }
+
+    // UI Updates
+    function updateUI() {
+      const tq = parseInt(document.getElementById('selTimeQuantum').value);
+      const cs = parseInt(document.getElementById('selCsOverhead').value);
+      const procs = DATASETS[currentPreset] || DATASETS.act1;
+
+      simResult = runSimulation(procs, tq, cs);
+
+      // Scrubber bounds
+      const scrubber = document.getElementById('timeScrubber');
+      scrubber.max = simResult.totalTime;
+      if (currentSimTime > simResult.totalTime) currentSimTime = simResult.totalTime;
+      scrubber.value = currentSimTime;
+
+      renderGanttChart();
+      renderAtTime(currentSimTime);
+      renderKPIs();
+    }
+
+    function renderGanttChart() {
+      const container = document.getElementById('ganttTimelineBar');
+      const ticksRow = document.getElementById('ganttTicksRow');
+      container.innerHTML = '';
+      ticksRow.innerHTML = '';
+
+      const totalTime = simResult.totalTime;
+
+      simResult.timeline.forEach((slot, idx) => {
+        const duration = slot.end - slot.start;
+        const widthPct = (duration / totalTime) * 100;
+
+        const block = document.createElement('div');
+        block.style.width = widthPct + '%';
+        block.className = 'h-full flex flex-col items-center justify-center font-bold text-xs text-white relative transition-all border-r border-slate-900/40 cursor-pointer';
+
+        if (slot.type === 'CS') {
+          block.classList.add('stripe-cs');
+          block.innerHTML = '<span class="text-[10px] drop-shadow-md">CS</span>';
+          block.title = `Context Switch: ${slot.start}ms - ${slot.end}ms (${duration}ms)`;
+        } else {
+          block.style.backgroundColor = slot.color;
+          block.innerHTML = `<span class="text-xs drop-shadow-md">${slot.label}</span>`;
+          block.title = `${slot.label} (${slot.task}): ${slot.start}ms - ${slot.end}ms`;
+        }
+
+        block.onclick = () => scrubToTime(slot.end);
+        container.appendChild(block);
+      });
+
+      // Ticks
+      for (let t = 0; t <= totalTime; t += Math.max(1, Math.floor(totalTime / 14))) {
+        const tick = document.createElement('span');
+        tick.innerText = t + 'ms';
+        ticksRow.appendChild(tick);
+      }
+      if (totalTime % Math.max(1, Math.floor(totalTime / 14)) !== 0) {
+        const finalTick = document.createElement('span');
+        finalTick.innerText = totalTime + 'ms';
+        ticksRow.appendChild(finalTick);
+      }
+    }
+
+    function renderAtTime(t) {
+      if (!simResult) return;
+      const state = simResult.history[Math.min(t, simResult.history.length - 1)];
+
+      // Clock
+      document.getElementById('clockDisplay').innerText = `${t} / ${simResult.totalTime} ms`;
+      const pct = (t / simResult.totalTime) * 100;
+      document.getElementById('clockProgressBar').style.width = pct + '%';
+      document.getElementById('timeScrubber').value = t;
+
+      // Running Badge
+      const badge = document.getElementById('runningProcBadge');
+      const name = document.getElementById('runningProcName');
+      const timeInfo = document.getElementById('runningTimeInfo');
+
+      if (state.running === 'CS') {
+        badge.innerText = 'CS';
+        badge.className = 'w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white stripe-cs pulse-active shadow-sm';
+        name.innerText = 'Context Switch Overhead';
+        timeInfo.innerText = `Saving/Restoring CPU state (Overhead)`;
+      } else if (state.running === 'DONE') {
+        badge.innerText = '✓';
+        badge.className = 'w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white bg-emerald-600 shadow-sm';
+        name.innerText = 'Simulation Finished';
+        timeInfo.innerText = `All processes completed`;
+      } else {
+        badge.innerText = state.running;
+        badge.className = 'w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white transition-all shadow-sm';
+        badge.style.backgroundColor = state.color;
+        name.innerText = state.label;
+        timeInfo.innerText = `Active burst slice at ${t} ms`;
+      }
+
+      // Ready Queue
+      const qContainer = document.getElementById('queueContainer');
+      qContainer.innerHTML = '';
+      if (state.queue.length === 0) {
+        qContainer.innerHTML = '<span class="text-xs text-[var(--muted-foreground)] italic">Queue empty</span>';
+      } else {
+        state.queue.forEach(pid => {
+          const p = DATASETS[currentPreset].find(x => x.pid === pid);
+          const item = document.createElement('span');
+          item.className = 'px-2 py-0.5 rounded text-xs font-bold text-white shadow-xs';
+          item.style.backgroundColor = p ? p.color : '#3b82f6';
+          item.innerText = pid;
+          qContainer.appendChild(item);
+        });
+      }
+
+      // Table Render
+      const tbody = document.getElementById('metricsTableBody');
+      tbody.innerHTML = '';
+
+      simResult.processes.forEach(p => {
+        const snap = state.procsState.find(x => x.pid === p.pid);
+        let statusBadge = '';
+
+        if (t < p.at) {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-500/20 text-slate-400 font-semibold">Not Arrived</span>';
+        } else if (snap.remBt === 0 && t >= p.finishTime) {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-400 font-semibold">Completed</span>';
+        } else if (state.running === p.pid) {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/20 text-blue-400 font-semibold animate-pulse">Running</span>';
+        } else {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-400 font-semibold">In Ready Queue</span>';
+        }
+
+        const tr = document.createElement('tr');
+        tr.className = state.running === p.pid ? 'bg-blue-500/10' : '';
+        tr.innerHTML = `
+          <td class="p-2.5 pl-4 font-bold flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${p.color}"></span>
+            ${p.pid}
+          </td>
+          <td class="p-2.5 text-[var(--muted-foreground)]">${p.task}</td>
+          <td class="p-2.5 font-mono">${p.at} ms</td>
+          <td class="p-2.5 font-mono">${p.bt} ms</td>
+          <td class="p-2.5 font-mono font-semibold">${p.finishTime} ms</td>
+          <td class="p-2.5 font-mono">${p.tat} ms</td>
+          <td class="p-2.5 font-mono">${p.wt} ms</td>
+          <td class="p-2.5 font-mono">${p.rt} ms</td>
+          <td class="p-2.5 pr-4">${statusBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderKPIs() {
+      document.getElementById('kpiAvgTat').innerText = simResult.avgTat.toFixed(2) + ' ms';
+      document.getElementById('kpiAvgWt').innerText = simResult.avgWt.toFixed(2) + ' ms';
+      document.getElementById('kpiAvgRt').innerText = simResult.avgRt.toFixed(2) + ' ms';
+      document.getElementById('kpiTotalCs').innerText = simResult.totalCs;
+      document.getElementById('kpiCsTime').innerText = `Overhead: ${simResult.totalCsTime} ms`;
+      document.getElementById('kpiEfficiency').innerText = simResult.efficiency.toFixed(1) + '%';
+    }
+
+    // Playback Controller
+    function togglePlay() {
+      if (isPlaying) {
+        pauseSimulation();
+      } else {
+        playSimulation();
+      }
+    }
+
+    function playSimulation() {
+      if (currentSimTime >= simResult.totalTime) {
+        currentSimTime = 0;
+      }
+      isPlaying = true;
+      document.getElementById('playIcon').innerHTML = '&#10074;&#10074;';
+      document.getElementById('playText').innerText = 'Pause';
+
+      const interval = parseInt(document.getElementById('selSpeed').value);
+      timerId = setInterval(() => {
+        if (currentSimTime < simResult.totalTime) {
+          currentSimTime++;
+          renderAtTime(currentSimTime);
+        } else {
+          pauseSimulation();
+        }
+      }, interval);
+    }
+
+    function pauseSimulation() {
+      isPlaying = false;
+      clearInterval(timerId);
+      document.getElementById('playIcon').innerHTML = '&#9658;';
+      document.getElementById('playText').innerText = 'Play';
+    }
+
+    function stepForward() {
+      pauseSimulation();
+      if (currentSimTime < simResult.totalTime) {
+        currentSimTime++;
+        renderAtTime(currentSimTime);
+      }
+    }
+
+    function resetSimulation() {
+      pauseSimulation();
+      currentSimTime = 0;
+      renderAtTime(0);
+    }
+
+    function scrubToTime(t) {
+      pauseSimulation();
+      currentSimTime = parseInt(t);
+      renderAtTime(currentSimTime);
+    }
+
+    function onConfigChange() {
+      pauseSimulation();
+      updateUI();
+    }
+
+    // Preset Switching
+    function switchPreset(mode) {
+      pauseSimulation();
+      currentPreset = mode;
+
+      const btn1 = document.getElementById('btnPresetAct1');
+      const btn2 = document.getElementById('btnPresetAct2');
+      const btn3 = document.getElementById('btnPresetComp');
+      const simWS = document.getElementById('simWorkspace');
+      const compWS = document.getElementById('compWorkspace');
+      const configPanel = document.getElementById('configPanel');
+
+      [btn1, btn2, btn3].forEach(b => {
+        b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      });
+
+      if (mode === 'act1') {
+        btn1.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm';
+        simWS.classList.remove('hidden');
+        compWS.classList.add('hidden');
+        configPanel.classList.remove('hidden');
+
+        document.getElementById('selTimeQuantum').value = '2';
+        document.getElementById('selCsOverhead').value = '0';
+        updateUI();
+      } else if (mode === 'act2') {
+        btn2.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm';
+        simWS.classList.remove('hidden');
+        compWS.classList.add('hidden');
+        configPanel.classList.remove('hidden');
+
+        document.getElementById('selTimeQuantum').value = '2';
+        document.getElementById('selCsOverhead').value = '1';
+        updateUI();
+      } else if (mode === 'comp') {
+        btn3.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm';
+        simWS.classList.add('hidden');
+        compWS.classList.remove('hidden');
+        configPanel.classList.add('hidden');
+
+        renderComparisonMode();
+      }
+    }
+
+    // Comparison Mode Engine
+    function setCompCategory(cat) {
+      currentCompCategory = cat;
+      const b1 = document.getElementById('btnCompTabAct1');
+      const b2 = document.getElementById('btnCompTabAct2');
+
+      if (cat === 'act1') {
+        b1.className = 'px-3 py-1 bg-blue-600 text-white rounded-lg font-medium';
+        b2.className = 'px-3 py-1 bg-[var(--secondary)] text-[var(--muted-foreground)] rounded-lg font-medium';
+      } else {
+        b2.className = 'px-3 py-1 bg-emerald-600 text-white rounded-lg font-medium';
+        b1.className = 'px-3 py-1 bg-[var(--secondary)] text-[var(--muted-foreground)] rounded-lg font-medium';
+      }
+      renderComparisonMode();
+    }
+
+    function renderComparisonMode() {
+      let procs, tqA, tqB, cs, labelA, labelB;
+
+      if (currentCompCategory === 'act1') {
+        procs = DATASETS.act1;
+        tqA = 2;
+        tqB = 3;
+        cs = 0;
+        labelA = 'Time Quantum = 2 ms';
+        labelB = 'Time Quantum = 3 ms';
+      } else {
+        procs = DATASETS.act2;
+        tqA = 2;
+        tqB = 4;
+        cs = 1;
+        labelA = 'TQ = 2 ms (CS = 1 ms)';
+        labelB = 'TQ = 4 ms (CS = 1 ms)';
+      }
+
+      const resA = runSimulation(procs, tqA, cs);
+      const resB = runSimulation(procs, tqB, cs);
+
+      document.getElementById('compColHeader1').innerText = labelA;
+      document.getElementById('compColHeader2').innerText = labelB;
+
+      // Render Cards Grid
+      const grid = document.getElementById('compCardsGrid');
+      grid.innerHTML = `
+        <div class="bg-[var(--background)] p-4 rounded-xl border border-[var(--border)] space-y-3">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-blue-400">${labelA}</span>
+            <span class="text-xs text-[var(--muted-foreground)]">Duration: ${resA.totalTime} ms</span>
+          </div>
+          <div class="h-8 flex rounded overflow-hidden border border-[var(--border)]">
+            ${resA.timeline.map(s => `
+              <div style="width: ${( (s.end - s.start) / resA.totalTime ) * 100}%; background-color: ${s.type === 'CS' ? '#ef4444' : s.color};" class="h-full flex items-center justify-center text-[10px] text-white font-bold ${s.type === 'CS' ? 'stripe-cs' : ''}">
+                ${s.label}
+              </div>
+            `).join('')}
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+            <div class="bg-[var(--card)] p-2 rounded">Avg TAT: <strong class="text-blue-400">${resA.avgTat.toFixed(2)} ms</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Avg WT: <strong class="text-emerald-400">${resA.avgWt.toFixed(2)} ms</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Context Switches: <strong class="text-amber-400">${resA.totalCs}</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Efficiency: <strong class="text-cyan-400">${resA.efficiency.toFixed(1)}%</strong></div>
+          </div>
+        </div>
+
+        <div class="bg-[var(--background)] p-4 rounded-xl border border-[var(--border)] space-y-3">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-emerald-400">${labelB}</span>
+            <span class="text-xs text-[var(--muted-foreground)]">Duration: ${resB.totalTime} ms</span>
+          </div>
+          <div class="h-8 flex rounded overflow-hidden border border-[var(--border)]">
+            ${resB.timeline.map(s => `
+              <div style="width: ${( (s.end - s.start) / resB.totalTime ) * 100}%; background-color: ${s.type === 'CS' ? '#ef4444' : s.color};" class="h-full flex items-center justify-center text-[10px] text-white font-bold ${s.type === 'CS' ? 'stripe-cs' : ''}">
+                ${s.label}
+              </div>
+            `).join('')}
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+            <div class="bg-[var(--card)] p-2 rounded">Avg TAT: <strong class="text-blue-400">${resB.avgTat.toFixed(2)} ms</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Avg WT: <strong class="text-emerald-400">${resB.avgWt.toFixed(2)} ms</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Context Switches: <strong class="text-amber-400">${resB.totalCs}</strong></div>
+            <div class="bg-[var(--card)] p-2 rounded">Efficiency: <strong class="text-cyan-400">${resB.efficiency.toFixed(1)}%</strong></div>
+          </div>
+        </div>
+      `;
+
+      // Render Comparison Table Rows
+      const tbody = document.getElementById('compTableBody');
+      const rows = [
+        {
+          metric: 'Average Turnaround Time (TAT)',
+          valA: resA.avgTat.toFixed(2) + ' ms',
+          valB: resB.avgTat.toFixed(2) + ' ms',
+          winner: resB.avgTat < resA.avgTat ? 'Config B Winner' : (resA.avgTat < resB.avgTat ? 'Config A Winner' : 'Tie'),
+          desc: resB.avgTat < resA.avgTat ? `Config B completes jobs ${(resA.avgTat - resB.avgTat).toFixed(2)} ms faster` : 'Identical'
+        },
+        {
+          metric: 'Average Waiting Time (WT)',
+          valA: resA.avgWt.toFixed(2) + ' ms',
+          valB: resB.avgWt.toFixed(2) + ' ms',
+          winner: resB.avgWt < resA.avgWt ? 'Config B Winner' : 'Config A Winner',
+          desc: resB.avgWt < resA.avgWt ? `Config B saves ${(resA.avgWt - resB.avgWt).toFixed(2)} ms queue waiting` : 'Identical'
+        },
+        {
+          metric: 'Average Response Time (RT)',
+          valA: resA.avgRt.toFixed(2) + ' ms',
+          valB: resB.avgRt.toFixed(2) + ' ms',
+          winner: resA.avgRt < resB.avgRt ? 'Config A Winner' : 'Config B Winner',
+          desc: resA.avgRt < resB.avgRt ? `Config A grants initial CPU ${(resB.avgRt - resA.avgRt).toFixed(2)} ms faster` : 'Identical'
+        },
+        {
+          metric: 'Total Context Switches',
+          valA: resA.totalCs + ' switches',
+          valB: resB.totalCs + ' switches',
+          winner: resB.totalCs < resA.totalCs ? 'Config B Winner' : 'Config A Winner',
+          desc: resB.totalCs < resA.totalCs ? `Config B cuts switches by ${Math.round(((resA.totalCs - resB.totalCs)/resA.totalCs)*100)}%` : 'Identical'
+        },
+        {
+          metric: 'CPU Compute Efficiency',
+          valA: resA.efficiency.toFixed(1) + '%',
+          valB: resB.efficiency.toFixed(1) + '%',
+          winner: resB.efficiency > resA.efficiency ? 'Config B Winner' : 'Config A Winner',
+          desc: resB.efficiency > resA.efficiency ? `Config B delivers +${(resB.efficiency - resA.efficiency).toFixed(1)}% higher CPU efficiency` : 'Equal'
+        }
+      ];
+
+      tbody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-[var(--card)]/50">
+          <td class="p-3 font-medium">${r.metric}</td>
+          <td class="p-3 font-mono font-bold text-blue-400">${r.valA}</td>
+          <td class="p-3 font-mono font-bold text-emerald-400">${r.valB}</td>
+          <td class="p-3">
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${r.winner.includes('B') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400'} mr-1.5">
+              ${r.winner}
+            </span>
+            <span class="text-[var(--muted-foreground)] text-[11px]">${r.desc}</span>
+          </td>
+        </tr>
+      `).join('');
+
+      // Analysis Banner
+      const banner = document.getElementById('compAnalysisBanner');
+      if (currentCompCategory === 'act1') {
+        banner.innerHTML = `
+          <strong class="text-blue-400 font-bold text-sm block">Activity 1 Analytical Insight (Municipal Services):</strong>
+          <p class="text-[var(--foreground)]">
+            <strong>Time Quantum = 3 ms</strong> is strictly superior for the municipal control centre. It lowers average waiting time from 7.00 ms to 6.00 ms, cuts turnaround time to 9.50 ms, and decreases context switching overhead by 28% because P2 (BT=3 ms) finishes completely in its first round.
+          </p>
+        `;
+      } else {
+        banner.innerHTML = `
+          <strong class="text-emerald-400 font-bold text-sm block">Activity 2 Analytical Insight (Emergency Response Trade-off):</strong>
+          <p class="text-[var(--foreground)]">
+            <strong>Throughput Winner:</strong> TQ = 4 ms slashes context switches from 7 down to 4 (saving 3 ms of wasted overhead) and elevates CPU efficiency to <strong>77.78%</strong>.<br>
+            <strong>Emergency Responsiveness Winner:</strong> TQ = 2 ms gives a much faster initial Response Time (<strong>3.75 ms vs 5.75 ms</strong>). In severe weather catastrophes, dispatching early flood warnings and air alerts 2 to 4 ms earlier can save lives.
+          </p>
+        `;
+      }
+    }
+
+    // Initialize on load
+    window.onload = () => {
+      switchPreset('act1');
+    };
+  </script>
+</body>
+</html>

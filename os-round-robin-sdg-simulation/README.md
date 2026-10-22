@@ -1,13 +1,23 @@
-# SDG-Based Round Robin CPU Scheduling Simulation
+# SDG-Based Round Robin CPU Scheduling Simulation & Visualizer
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/devikaa0010-ops/portfolio-website/blob/main/os-round-robin-sdg-simulation/SDG_Round_Robin_Scheduling_Practical_Activities.ipynb)
+[![Interactive Visualizer](https://img.shields.io/badge/Web%20App-Interactive%20Visualizer-brightgreen.svg)](https://github.com/devikaa0010-ops/portfolio-website/blob/main/os-round-robin-sdg-simulation/index.html)
 ![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)
 ![OS](https://img.shields.io/badge/Lab-Operating%20Systems-green.svg)
 ![SDG](https://img.shields.io/badge/SDGs-6%20%7C%2011%20%7C%2012%20%7C%2013-orange.svg)
 
-A comprehensive Python simulation and analysis of **Round Robin (RR) CPU Scheduling** applied to real-world Sustainable Development Goals (SDG) workloads. 
+A comprehensive Python simulation and **interactive real-time web visualizer** of **Round Robin (RR) CPU Scheduling** applied to real-world Sustainable Development Goals (SDG) workloads. 
 
 This repository solves **Assignment 1: SDG Based Round Robin Scheduling Practical Activities**, covering both idealized execution (zero overhead) and realistic processor execution with **Context Switching (CS) Overhead**.
+
+---
+
+## 🌟 Interactive Features
+- 📊 **Animated Gantt Chart:** Step-by-step millisecond playback with time scrubbing.
+- 🚦 **Live Ready Queue Visualizer:** Real-time FIFO process ordering and CPU state inspection.
+- ⚡ **Context Switch Tracking:** Explicit visual rendering of context switch overhead blocks.
+- ⚖️ **Side-by-Side Comparison:** Instant metrics comparison between TQ choices.
+- 🌐 **Zero-Setup Web App:** Open [`index.html`](index.html) in any browser or launch directly from GitHub.
 
 ---
 
